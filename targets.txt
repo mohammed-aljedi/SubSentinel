@@ -1,0 +1,5 @@
+# Add root domains to monitor (one per line)
+hackerone.com
+bugcrowd.com
+intigriti.com
+yeswehack.com
