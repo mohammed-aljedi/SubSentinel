@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """
-SubSentinel v2.0: Interactive Attack-Surface Recon, Diff Monitor & Path Fuzzer
-Author: Mohammed Rami Aljedi
-Disclaimer: For authorized penetration testing, bug bounty programs, and educational use only.
+==============================================================================
+  SubSentinel v2.0 — Attack-Surface Recon, Subdomain Diff Monitor & Fuzzer
+  Developed by : Eng.Mohammed aljedi
+  Role         : Cybersecurity Engineer | Offensive Security Researcher
+  Disclaimer   : Authorized security testing & educational use only.
+==============================================================================
 """
 
 import os
 import re
 import json
+import html
 import socket
 import argparse
 from datetime import datetime
@@ -16,6 +20,8 @@ import requests
 
 requests.packages.urllib3.disable_warnings()
 
+AUTHOR_NAME = "Eng.Mohammed aljedi"
+AUTHOR_UPPER = "ENG.MOHAMMED ALJEDI"
 STATE_FILE = "known_subdomains.json"
 
 DEFAULT_WORDLIST = [
@@ -26,6 +32,27 @@ DEFAULT_WORDLIST = [
     "staging", "beta", "internal", "portal", "console", "config",
     "robots.txt", "sitemap.xml", ".env", ".git/HEAD", ".well-known/security.txt"
 ]
+
+
+def print_banner():
+    banner = f"""
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║   ███████╗██╗   ██╗██████╗ ███████╗███████╗███╗   ██╗████████╗██╗███╗   ██╗║
+║   ██╔════╝██║   ██║██╔══██╗██╔════╝██╔════╝████╗  ██║╚══██╔══╝██║████╗  ██║║
+║   ███████╗██║   ██║██████╔╝███████╗█████╗  ██╔██╗ ██║   ██║   ██║██╔██╗ ██║║
+║   ╚════██║██║   ██║██╔══██╗╚════██║██╔══╝  ██║╚██╗██║   ██║   ██║██║╚██╗██║║
+║   ███████║╚██████╔╝██████╔╝███████║███████╗██║ ╚████║   ██║   ██║██║ ╚████║║
+║   ╚══════╝ ╚═════╝ ╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═══╝   ╚═╝   ╚═╝╚═╝  ╚═══╝║
+║                                                                            ║
+║              [ ATTACK-SURFACE RECON • DIFF MONITOR • FUZZER ]              ║
+║                                                                            ║
+║         >>>   CREATED & MAINTAINED BY : {AUTHOR_UPPER:<33}<<<         ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+"""
+    print(banner)
+    print(f"[★] Operator / Author: {AUTHOR_NAME} (SubSentinel v2.0)\n")
 
 
 def load_state() -> dict:
@@ -129,7 +156,7 @@ def resolve_subdomain(sub: str):
 
 
 def enumerate_subdomains(domain: str, threads: int = 20):
-    print(f"\n[*] Running multi-source passive enumeration for: {domain}")
+    print(f"[*] Running multi-source passive enumeration for: {domain}")
     s1 = from_crtsh(domain)
     print(f"    [+] crt.sh        -> {len(s1)} found")
     s2 = from_hackertarget(domain)
@@ -184,7 +211,6 @@ def probe_path(base_url: str, word: str, timeout: float = 4.0):
 
 def fuzz_directories(domain: str, wordlist: list, threads: int = 20):
     base_url = f"https://{domain}"
-    # Fallback to http if https fails to connect
     try:
         requests.get(base_url, timeout=4, verify=False, allow_redirects=False)
     except requests.RequestException:
@@ -206,12 +232,12 @@ def fuzz_directories(domain: str, wordlist: list, threads: int = 20):
     return base_url, hits
 
 
-# ---------------- TELEGRAM & MARKDOWN REPORT ----------------
+# ---------------- TELEGRAM & REPORTS (MD + HTML) ----------------
 
 def send_telegram_alert(bot_token: str, chat_id: str, domain: str, new_subs: list, fuzz_hits: list):
     if not bot_token or not chat_id:
         return
-    parts = [f"🚨 *SubSentinel v2 Report: `{domain}`*"]
+    parts = [f"🚨 *SubSentinel v2 Report: `{domain}`*\n👤 *Developed by:* *{AUTHOR_NAME}*"]
     if new_subs:
         preview = "\n".join(f"• `{s}`" for s in new_subs[:15])
         parts.append(f"🆕 *New Subdomains ({len(new_subs)}):*\n{preview}")
@@ -233,11 +259,15 @@ def send_telegram_alert(bot_token: str, chat_id: str, domain: str, new_subs: lis
         print(f"[!] Telegram alert error: {e}")
 
 
-def save_markdown_report(domain: str, all_subs: list, new_subs: list, resolved: dict, base_url: str, fuzz_hits: list):
-    filename = f"recon_{domain.replace('.', '_')}.md"
+def save_reports(domain: str, all_subs: list, new_subs: list, resolved: dict, base_url: str, fuzz_hits: list):
+    base_name = f"recon_{domain.replace('.', '_')}"
+    md_file = f"{base_name}.md"
+    html_file = f"{base_name}.html"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    lines = [
+
+    md_lines = [
         f"# SubSentinel Recon Report: `{domain}`",
+        f"- **Developed By:** **{AUTHOR_NAME}**",
         f"- **Generated:** {now}",
         f"- **Total Unique Subdomains:** {len(all_subs)}",
         f"- **New Subdomains (vs previous run):** {len(new_subs)}",
@@ -245,30 +275,82 @@ def save_markdown_report(domain: str, all_subs: list, new_subs: list, resolved: 
         "\n## 1. Live Resolved Subdomains",
     ]
     if resolved:
-        lines.append("| Subdomain | IP Address | Status |")
-        lines.append("| :--- | :--- | :--- |")
+        md_lines.extend(["| Subdomain | IP Address | Status |", "| :--- | :--- | :--- |"])
         for sub, ip in sorted(resolved.items()):
             tag = "NEW" if sub in new_subs else "Known"
-            lines.append(f"| `{sub}` | `{ip}` | {tag} |")
+            md_lines.append(f"| `{sub}` | `{ip}` | {tag} |")
     else:
-        lines.append("No DNS-resolved subdomains found.")
+        md_lines.append("No DNS-resolved subdomains found.")
 
-    lines.append("\n## 2. Directory & Path Fuzzing Results")
+    md_lines.append("\n## 2. Directory & Path Fuzzing Results")
     if fuzz_hits:
-        lines.append(f"- **Base URL Tested:** `{base_url}`")
-        lines.append("| Path | Status | Size (Bytes) | Redirect |")
-        lines.append("| :--- | :--- | :--- | :--- |")
+        md_lines.extend([
+            f"- **Base URL Tested:** `{base_url}`",
+            "| Path | Status | Size (Bytes) | Redirect |",
+            "| :--- | :--- | :--- | :--- |",
+        ])
         for h in fuzz_hits:
-            lines.append(f"| `{h['path']}` | {h['status']} | {h['size']} | `{h['redirect']}` |")
+            md_lines.append(f"| `{h['path']}` | {h['status']} | {h['size']} | `{h['redirect']}` |")
     else:
-        lines.append("Path fuzzing was not run or returned no non-404 paths.")
+        md_lines.append("Path fuzzing was not run or returned no non-404 paths.")
 
-    with open(filename, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
-    print(f"[✔] Markdown report saved to: {filename}")
+    with open(md_file, "w", encoding="utf-8") as f:
+        f.write("\n".join(md_lines))
+
+    sub_rows = "".join(
+        f"<tr><td>{html.escape(sub)}</td><td>{html.escape(ip)}</td><td>{'NEW' if sub in new_subs else 'Known'}</td></tr>"
+        for sub, ip in sorted(resolved.items())
+    ) or "<tr><td colspan='3'>No DNS-resolved subdomains found.</td></tr>"
+
+    fuzz_rows = "".join(
+        f"<tr><td>{html.escape(h['path'])}</td><td>{h['status']}</td><td>{h['size']}</td><td>{html.escape(h['redirect'])}</td></tr>"
+        for h in fuzz_hits
+    ) or "<tr><td colspan='4'>No fuzzing results recorded.</td></tr>"
+
+    html_doc = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SubSentinel Report - {html.escape(domain)}</title>
+<style>
+  body {{ font-family: Arial, sans-serif; background: #0f172a; color: #e2e8f0; margin: 30px; }}
+  h1, h2 {{ color: #38bdf8; }}
+  .banner {{ background: linear-gradient(90deg, #0284c7, #1d4ed8); color: #ffffff; padding: 14px 20px; border-radius: 8px; margin-bottom: 18px; font-weight: bold; }}
+  .meta {{ background: #1e293b; padding: 15px; border-radius: 8px; margin-bottom: 20px; }}
+  table {{ width: 100%; border-collapse: collapse; margin-bottom: 25px; background: #1e293b; }}
+  th, td {{ border: 1px solid #334155; padding: 8px 12px; text-align: left; }}
+  th {{ background: #0284c7; color: #fff; }}
+</style>
+</head>
+<body>
+  <div class="banner">SUBSENTINEL v2.0 — DEVELOPED BY {html.escape(AUTHOR_UPPER)}</div>
+  <h1>Recon Report: {html.escape(domain)}</h1>
+  <div class="meta">
+    <p><strong>Author:</strong> <strong>{html.escape(AUTHOR_NAME)}</strong></p>
+    <p><strong>Generated:</strong> {html.escape(now)}</p>
+    <p><strong>Total Unique Subdomains:</strong> {len(all_subs)} | <strong>New:</strong> {len(new_subs)} | <strong>Live DNS:</strong> {len(resolved)}</p>
+  </div>
+  <h2>Live DNS-Resolved Subdomains</h2>
+  <table>
+    <thead><tr><th>Subdomain</th><th>IP Address</th><th>State</th></tr></thead>
+    <tbody>{sub_rows}</tbody>
+  </table>
+  <h2>Directory & Path Fuzzing Results ({html.escape(base_url)})</h2>
+  <table>
+    <thead><tr><th>Path</th><th>Status</th><th>Size (Bytes)</th><th>Redirect</th></tr></thead>
+    <tbody>{fuzz_rows}</tbody>
+  </table>
+</body>
+</html>"""
+
+    with open(html_file, "w", encoding="utf-8") as f:
+        f.write(html_doc)
+
+    print(f"[✔] Reports saved: {md_file} and {html_file}")
 
 
 def main():
+    print_banner()
     parser = argparse.ArgumentParser(description="SubSentinel v2.0 - Target Recon, Diff & Fuzzer")
     parser.add_argument("-d", "--domain", help="Target root domain (if omitted, you will be prompted)")
     parser.add_argument("--fuzz", action="store_true", help="Run Gobuster-style directory/path fuzzing")
@@ -315,7 +397,7 @@ def main():
         base_url, fuzz_hits = fuzz_directories(domain, wordlist, threads=args.threads)
 
     send_telegram_alert(args.token, args.chat_id, domain, new_subs, fuzz_hits)
-    save_markdown_report(domain, all_subs, new_subs, resolved, base_url, fuzz_hits)
+    save_reports(domain, all_subs, new_subs, resolved, base_url, fuzz_hits)
 
 
 if __name__ == "__main__":
