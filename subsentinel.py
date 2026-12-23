@@ -237,26 +237,34 @@ def fuzz_directories(domain: str, wordlist: list, threads: int = 20):
 def send_telegram_alert(bot_token: str, chat_id: str, domain: str, new_subs: list, fuzz_hits: list):
     if not bot_token or not chat_id:
         return
-    parts = [f"🚨 *SubSentinel v2 Report: `{domain}`*\n👤 *Developed by:* *{AUTHOR_NAME}*"]
-    if new_subs:
-        preview = "\n".join(f"• `{s}`" for s in new_subs[:15])
-        parts.append(f"🆕 *New Subdomains ({len(new_subs)}):*\n{preview}")
-    if fuzz_hits:
-        f_preview = "\n".join(f"• `{h['path']}` ({h['status']} | {h['size']}B)" for h in fuzz_hits[:15])
-        parts.append(f"📂 *Fuzz Hits ({len(fuzz_hits)}):*\n{f_preview}")
 
-    if len(parts) == 1:
-        return
+    parts = []
+    parts.append(f"<b>🚨 SubSentinel v2 Report: <code>{html.escape(domain)}</code></b>")
+    parts.append(f"<b>👤 Developed by:</b> <b>{html.escape(AUTHOR_NAME)}</b>")
+
+    if new_subs:
+        parts.append(f"<b>🆕 New Subdomains ({len(new_subs)}):</b>")
+        for sub in new_subs:
+            parts.append(f"• <code>{html.escape(sub)}</code>")
+
+    if fuzz_hits:
+        parts.append(f"<b>🔍 Fuzz Hits ({len(fuzz_hits)}):</b>")
+        for hit in fuzz_hits:
+            parts.append(f"• <code>{html.escape(str(hit))}</code>")
 
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": "\n".join(parts),
+        "parse_mode": "HTML",
+    }
+
     try:
-        requests.post(
-            url,
-            json={"chat_id": chat_id, "text": "\n\n".join(parts)},
-            timeout=10,
-        )
+        r = requests.post(url, json=payload, timeout=15)
+        if r.status_code != 200:
+            print(f"[!] Telegram send failed: HTTP {r.status_code} - {r.text}")
     except Exception as e:
-        print(f"[!] Telegram alert error: {e}")
+        print(f"[!] Telegram send failed: {e}")
 
 
 def save_reports(domain: str, all_subs: list, new_subs: list, resolved: dict, base_url: str, fuzz_hits: list):
