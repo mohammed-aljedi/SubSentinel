@@ -252,7 +252,7 @@ def send_telegram_alert(bot_token: str, chat_id: str, domain: str, new_subs: lis
     try:
         requests.post(
             url,
-            json={"chat_id": chat_id, "text": "\n\n".join(parts), "parse_mode": "Markdown"},
+            json={"chat_id": chat_id, "text": "\n\n".join(parts)},
             timeout=10,
         )
     except Exception as e:
